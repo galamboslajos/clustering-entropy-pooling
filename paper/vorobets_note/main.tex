@@ -1,0 +1,118 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[top=0.75in,bottom=0.75in,left=0.85in,right=0.85in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+\usepackage[font=small,labelfont=bf,hypcap=false]{caption}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Cluster-Based Market States for Entropy Pooling},pdfauthor={Lajos Galambos}}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em}
+\setlength{\abovedisplayskip}{0.5em}
+\setlength{\belowdisplayskip}{0.5em}
+\setlength{\abovedisplayshortskip}{0.35em}
+\setlength{\belowdisplayshortskip}{0.5em}
+
+\begin{document}
+
+{\LARGE\bfseries Cluster-Based Market States for Entropy Pooling\par}
+\vspace{0.25em}
+{\large Lajos Galambos\par}
+\vspace{0.6em}
+
+Vorobets (2025, p.~33) shows how percentile bands define market states whose moments become Entropy Pooling (EP) views. For example, with 17 market features spanning macroeconomic and technical indicators, three bands per feature give \(3^{17}\) possible joint states, many with few or no observations. I use clustering to group historical dates jointly and turn each group's moments into views for the same EP and resampling framework.
+
+\subsection*{Fit the market states}
+
+I standardize 17 features across \(\widetilde T=3{,}738\) trading dates (2011--2026). The 70\% cumulative variance cutoff retains PC1--PC4. I fit K-means on these scores \(u_t\) and select \(K\) by silhouette \(\mathcal S\) in the same space.
+\[
+  \min_{c,a}\sum_{t=1}^{\widetilde T}\left\|u_t-a_{c_t}\right\|_2^2,
+  \qquad
+  \widehat K=\arg\max_{K\in\{2,\ldots,8\}}
+    \mathcal S(\widehat c^{(K)}).
+\]
+\(a_{c_t}\) is the assigned center and \(\widehat c^{(K)}\) the fitted labels.
+
+{\centering
+\small
+\begin{tabular}{lrr}
+\toprule
+Component & Explained variance (\%) & Cumulative (\%)\\
+\midrule
+PC1 & 38.57 & 38.57\\
+PC2 & 16.01 & 54.58\\
+PC3 & 9.23 & 63.81\\
+PC4 & 6.96 & 70.77\\
+\bottomrule
+\end{tabular}
+\par}
+
+K-means selects \(K=2\) (0.411 silhouette). The ten-PC refit has adjusted Rand index 0.974 against the four-PC fit. Average linkage leads (0.752) with a 22-date cluster. EP uses robust four-PC K-means (0.421), with 3,052 dates in State 0 and 686 in State 1.
+
+{\centering
+\includegraphics[width=\linewidth]{images/cluster_scatter.pdf}\par
+\includegraphics[width=\linewidth]{images/cluster_profiles.pdf}
+\captionof{figure}{Robust K-means assignments in the first two PCs (top) and state profiles for three of the 17 input features (bottom).}
+\par}
+
+\newpage
+
+\subsection*{Use the cluster profiles as EP views}
+
+\(z_t\) contains the 16 standardized features excluding the S\&P~500 return. Within cluster \(\mathcal C_j\), the mean \(\mu_j=|\mathcal C_j|^{-1}\sum_{t\in\mathcal C_j}z_t\) and population variance \(\sigma_j^2\) form the EP views. I apply EP (Meucci, 2008) with Vorobets's (2025, pp.~33--34 and 70) notation and exponential prior \(p^{\mathrm{exp}}\) of half-life \(\widetilde T/2\).
+\[
+\begin{aligned}
+q^j &= \arg\min_x \left[x^{\mathrm T}\bigl(\ln x-\ln p^{\mathrm{exp}}\bigr)\right],\\[-0.1em]
+\text{subject to}\quad
+&x_t\ge 0,\qquad \sum_{t=1}^{\widetilde T}x_t=1,\\
+&\sum_{t=1}^{\widetilde T} x_t z_t=\mu_j,\qquad
+  \sum_{t=1}^{\widetilde T} x_t z_t^2\le \mu_j^2+\sigma_j^2.
+\end{aligned}
+\]
+\(x_t\) is a trial weight and \(q_t^j\) its fitted value. EP reweights all dates, matching means and capping variances feature by feature.
+
+Fortitudo simulates 10,000 paths of 21 trading days per initial state. Each draw uses the current state's EP weights. The sampled date supplies the return and its cluster sets the next state.
+
+\begin{center}
+\includegraphics[width=\linewidth]{images/ep_return_distributions.pdf}
+\captionof{figure}{EP-weighted historical one-day returns (left) and simulated 21-day returns (right).}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{llrrrr}
+\toprule
+Horizon & Initial state & Mean (\%) & Volatility (\%) & CVaR 90\% & CVaR 95\%\\
+\midrule
+1 day & State 0 & 0.09 & 0.72 & 1.28\% & 1.62\%\\
+1 day & State 1 & $-0.17$ & 1.98 & 3.60\% & 4.43\%\\
+21 days & State 0 & 1.37 & 4.51 & 7.33\% & 9.48\%\\
+21 days & State 1 & $-0.09$ & 6.32 & 11.93\% & 14.60\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Lower VIX and shallower drawdowns suggest State 0 could represent a \emph{calmer} market and State 1 a \emph{stressed} market. The 21-day 95\% CVaRs are 9.48\% and 14.60\%, respectively, measured as the average loss in the worst 5\% of simulated paths.
+
+\newpage
+
+\subsection*{Interpretation and research directions}
+
+The two-state result depends on the historical sample, the features, the PCA cutoff, and the selection criterion. Unsupervised methods can find groups in multivariate data according to their fitting objectives. Silhouette measures how well the fitted groups separate in the chosen feature space. The economic meaning of those groups depends on whether their profiles capture risks a manager cares about. Two states can be a useful starting point for stress analysis. A manager may also need to distinguish inflation, growth, or liquidity stress if those conditions call for different portfolio decisions.
+
+I could test fractional differencing before scaling and clustering. L\'opez de Prado (2018, pp.~82--84) presents it as a way to seek stationarity while retaining more dependence on past levels than a full first difference. I would compare levels, first differences, and fractional differences for yields and macro spreads, and compare fractionally differenced equity log prices with daily log returns as equity inputs. I would estimate the differencing order on training data and check stationarity and cluster stability on later dates. Vorobets (2026) discusses why recovering the original series from fractional differences can be difficult in his LinkedIn post on full and fractional differencing. A first test could use fractional differences as conditioning features and continue to resample observed equity log returns.
+
+\subsection*{References}
+{\small
+Vorobets, A. (2025). \emph{Portfolio Construction and Risk Management}, pp.~33--34 and 70.
+\href{https://github.com/fortitudo-tech/pcrm-book}{Fortitudo companion notebooks}.
+
+Vorobets, A. (2026). \href{https://www.linkedin.com/posts/antonvorobets_perspectives-on-full-and-fractional-differencing-activity-7444365049713803264-kjlZ}{\emph{Perspectives on full and fractional differencing of investment time series}}. LinkedIn.
+
+Meucci, A. (2008). \href{https://ssrn.com/abstract=1213325}{Fully Flexible Views: Theory and Practice}. \emph{Risk}, 21(10), 97--102.
+
+L\'opez de Prado, M. (2018). \emph{Advances in Financial Machine Learning}. Wiley, pp.~82--84.
+}
+
+\end{document}
